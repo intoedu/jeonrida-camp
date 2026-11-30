@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>전리다 캠프 점수판</title>
 <meta property="og:title" content="전리다 캠프 점수판">
-<meta property="og:description" content="다윗 350 · 요한 300 · 노아 300 · 다니엘 300">
+<meta property="og:description" content="노아 350 · 다윗 350 · 요한 300 · 다니엘 300">
 <style>
 /* VOICE: 캠프 레크레이션 — 멀리서도 보이는 큰 숫자
    IDEA: 검정 전광판을 4등분
@@ -89,11 +89,11 @@ button:active{transform:translateY(1px)}
 </div>
 <script>
 {
-  const teams=[{n:"요한 (1) 팀",c:"#ff4d64",s:300},{n:"노아 (2) 팀",c:"#3d9bff",s:300},{n:"다윗 (3) 팀",c:"#2fd07a",s:350},{n:"다니엘 (4) 팀",c:"#b27bff",s:300}];
-  const KEY="jeonrida-scores-v3";
+  const teams=[{n:"요한 (1) 팀",c:"#ff4d64",s:300},{n:"노아 (2) 팀",c:"#3d9bff",s:350},{n:"다윗 (3) 팀",c:"#2fd07a",s:350},{n:"다니엘 (4) 팀",c:"#b27bff",s:300}];
+  const KEY="jeonrida-scores-v4";
   let scores=teams.map(t=>t.s);
   try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s)&&s.length===4)scores=s.map(Number)}catch(e){}
-  const NKEY="jeonrida-names-v3";
+  const NKEY="jeonrida-names-v4";
   let names=teams.map(t=>t.n);
   try{const s=JSON.parse(localStorage.getItem(NKEY));if(Array.isArray(s)&&s.length===4)names=s.map(String)}catch(e){}
   const hist=[];
