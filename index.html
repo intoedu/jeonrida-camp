@@ -67,6 +67,12 @@ button:active{transform:translateY(1px)}
 .resbar button{background:#111;border:1px solid #444;font-size:16px;min-height:48px}
 .resbar #next{background:#fff;color:#000;border-color:#fff;min-width:160px}
 @media(prefers-reduced-motion:reduce){.rank{transition:none}.rank.first.show{transform:none}}
+body:not(.admin) .adm,body:not(.admin) .btns{display:none}
+body:not(.admin) .name,body:not(.admin) .score{cursor:default}
+body:not(.admin) .name:hover,body:not(.admin) .score:hover{background:transparent}
+.bar input{font:700 16px "Pretendard",sans-serif;width:90px;min-height:40px;border-radius:10px;border:1px solid #555;background:#111;color:#fff;text-align:center;letter-spacing:.3em}
+.live{display:inline-flex;align-items:center;gap:6px;color:#888;font-size:13px}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dot,#777)}
 @media(max-width:520px){.btns button{min-width:72px;padding:0 10px}}
 @media(prefers-reduced-motion:reduce){.score.pop{animation:none}}
 </style>
@@ -75,8 +81,9 @@ button:active{transform:translateY(1px)}
 <div class="wrap">
   <main class="board" id="board"></main>
   <div class="bar">
-    <button id="undo" type="button" disabled>↶ 되돌리기</button>
-    <button id="reset" type="button">점수 초기화</button>
+    <span class="live" id="live">연결 중</span>
+    <button id="undo" class="adm" type="button" disabled>↶ 되돌리기</button>
+    <button id="reset" class="adm" type="button">점수 초기화</button>
     <span class="confirm" id="confirm">
       <span>모든 점수를 0으로 할까요?</span>
       <button class="danger" id="yes" type="button">초기화</button>
@@ -84,7 +91,13 @@ button:active{transform:translateY(1px)}
     </span>
     <button id="full" type="button">전체 화면</button>
     <button id="result" type="button" class="danger">결과 발표</button>
-    <span class="hint">팀 이름이나 점수를 누르면 직접 입력할 수 있어요 (Enter 저장 · Esc 취소)</span>
+    <button id="admin" type="button">관리자</button>
+    <span class="confirm" id="pinbox">
+      <input id="pin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN" autocomplete="off" aria-label="관리자 PIN">
+      <button id="pinok" type="button">확인</button>
+      <button id="pincancel" type="button">취소</button>
+    </span>
+    <span class="hint adm">팀 이름이나 점수를 누르면 직접 입력할 수 있어요 (Enter 저장 · Esc 취소)</span>
   </div>
 </div>
 <div class="res" id="res" role="dialog" aria-label="결과 발표">
@@ -96,15 +109,12 @@ button:active{transform:translateY(1px)}
     <button id="close" type="button">점수판으로</button>
   </div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 {
   const teams=[{n:"요한 (1) 팀",c:"#ff4d64",s:300},{n:"노아 (2) 팀",c:"#3d9bff",s:350},{n:"다윗 (3) 팀",c:"#2fd07a",s:350},{n:"다니엘 (4) 팀",c:"#b27bff",s:300}];
-  const KEY="jeonrida-scores-v4";
   let scores=teams.map(t=>t.s);
-  try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s)&&s.length===4)scores=s.map(Number)}catch(e){}
-  const NKEY="jeonrida-names-v4";
   let names=teams.map(t=>t.n);
-  try{const s=JSON.parse(localStorage.getItem(NKEY));if(Array.isArray(s)&&s.length===4)names=s.map(String)}catch(e){}
   const hist=[];
   const board=document.getElementById("board");
   board.innerHTML=teams.map((t,i)=>`<section class="team" id="t${i}" style="--c:${t.c}">
@@ -114,7 +124,63 @@ button:active{transform:translateY(1px)}
   </section>`).join("");
   names.forEach((n,i)=>{document.getElementById("n"+i).textContent=n});
   const undoBtn=document.getElementById("undo");
-  function save(){try{localStorage.setItem(KEY,JSON.stringify(scores))}catch(e){}}
+  const SB_URL="https://tgexkqlhxjauedgltoza.supabase.co",SB_KEY="sb_publishable_KFv0h7uBvU1f7ZOvClhZyQ_YC2OkA8T";
+  let sb=null;try{sb=window.supabase.createClient(SB_URL,SB_KEY)}catch(e){}
+  const live=document.getElementById("live");
+  function status(t,c){live.textContent=t;live.style.setProperty("--dot",c)}
+  let pin="";try{pin=localStorage.getItem("jeonrida-pin")||""}catch(e){}
+  let inflight=false,dirty=false;
+  async function push(){
+    if(!sb||!pin)return;
+    if(inflight){dirty=true;return}
+    inflight=true;dirty=false;status("저장 중","#ffc83d");
+    const {error}=await sb.rpc("jeonrida_set",{p_pin:pin,p_names:names,p_scores:scores});
+    inflight=false;
+    if(error){status("저장 실패 · 다시 눌러 주세요","#ff4d64");return}
+    if(dirty)return push();
+    status("저장됨 · 실시간","#2fd07a");
+  }
+  function save(){push()}
+  function applyRow(r){
+    if(!r||inflight||dirty)return;
+    if(Array.isArray(r.scores)&&r.scores.length===4)scores=r.scores.map(Number);
+    if(Array.isArray(r.names)&&r.names.length===4)names=r.names.map(String);
+    names.forEach((n,i)=>{const el=document.getElementById("n"+i);if(el)el.textContent=n});
+    render(-1);
+  }
+  async function load(){
+    if(!sb){status("오프라인 · 이 화면에만 저장","#777");return}
+    const {data,error}=await sb.from("jeonrida_scoreboard").select("names,scores").eq("id",1).single();
+    if(!error)applyRow(data);
+  }
+  if(sb){
+    sb.channel("jeonrida").on("postgres_changes",{event:"UPDATE",schema:"public",table:"jeonrida_scoreboard"},p=>applyRow(p.new))
+      .subscribe(st=>{if(st==="SUBSCRIBED"){status("실시간 연결됨","#2fd07a");load()}else if(st==="CHANNEL_ERROR"||st==="TIMED_OUT"||st==="CLOSED")status("다시 연결 중","#ffc83d")});
+    setInterval(load,15000);
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+  }
+  const adminBtn=document.getElementById("admin"),pinbox=document.getElementById("pinbox"),pinIn=document.getElementById("pin");
+  function setAdmin(on){document.body.classList.toggle("admin",on);adminBtn.textContent=on?"관리자 해제":"관리자"}
+  async function tryPin(p){
+    if(!sb)return false;
+    const {data,error}=await sb.rpc("jeonrida_check_pin",{p_pin:p});
+    return !error&&data===true;
+  }
+  if(pin)tryPin(pin).then(ok=>{if(ok)setAdmin(true);else{pin="";try{localStorage.removeItem("jeonrida-pin")}catch(e){}}});
+  adminBtn.addEventListener("click",()=>{
+    if(document.body.classList.contains("admin")){pin="";try{localStorage.removeItem("jeonrida-pin")}catch(e){};setAdmin(false);return}
+    pinbox.classList.add("on");adminBtn.style.display="none";pinIn.value="";pinIn.focus();
+  });
+  function closePin(){pinbox.classList.remove("on");adminBtn.style.display=""}
+  document.getElementById("pincancel").addEventListener("click",closePin);
+  async function submitPin(){
+    const p=pinIn.value.trim();
+    if(await tryPin(p)){pin=p;try{localStorage.setItem("jeonrida-pin",p)}catch(e){};setAdmin(true);closePin();status("관리자 모드 · 실시간","#2fd07a")}
+    else{pinIn.value="";pinIn.placeholder="다시";status("PIN이 맞지 않아요","#ff4d64")}
+  }
+  document.getElementById("pinok").addEventListener("click",submitPin);
+  pinIn.addEventListener("keydown",e=>{if(e.key==="Enter")submitPin();else if(e.key==="Escape")closePin()});
+  const isAdmin=()=>document.body.classList.contains("admin");
   function render(changed){
     scores.forEach((v,i)=>{
       const el=document.getElementById("s"+i);el.textContent=v;
@@ -123,7 +189,7 @@ button:active{transform:translateY(1px)}
     undoBtn.disabled=!hist.length;
   }
   board.addEventListener("click",e=>{
-    const b=e.target.closest("button[data-i]");if(!b)return;
+    const b=e.target.closest("button[data-i]");if(!b||!isAdmin())return;
     const i=+b.dataset.i;hist.push(scores.slice());
     scores[i]+=+b.dataset.d;save();render(i);
   });
@@ -152,14 +218,14 @@ button:active{transform:translateY(1px)}
     const finish=ok=>{
       if(done)return;done=true;
       const v=inp.value.trim();
-      if(ok&&v){names[i]=v;try{localStorage.setItem(NKEY,JSON.stringify(names))}catch(e){}}
+      if(ok&&v&&v!==names[i]){names[i]=v;save()}
       el.textContent=names[i];inp.replaceWith(el);
     };
     inp.addEventListener("keydown",e=>{if(e.key==="Enter")finish(true);else if(e.key==="Escape")finish(false)});
     inp.addEventListener("blur",()=>finish(true));
   }
-  board.addEventListener("click",e=>{const el=e.target.closest("div.score");if(el)return edit(el);const nm=e.target.closest("div.name");if(nm)editName(nm)});
-  board.addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const el=e.target.closest("div.score,div.name");if(!el)return;e.preventDefault();el.classList.contains("score")?edit(el):editName(el)});
+  board.addEventListener("click",e=>{if(!isAdmin())return;const el=e.target.closest("div.score");if(el)return edit(el);const nm=e.target.closest("div.name");if(nm)editName(nm)});
+  board.addEventListener("keydown",e=>{if(!isAdmin()||(e.key!=="Enter"&&e.key!==" "))return;const el=e.target.closest("div.score,div.name");if(!el)return;e.preventDefault();el.classList.contains("score")?edit(el):editName(el)});
   undoBtn.addEventListener("click",()=>{if(!hist.length)return;scores=hist.pop();save();render(-1)});
   const conf=document.getElementById("confirm"),reset=document.getElementById("reset");
   reset.addEventListener("click",()=>{conf.classList.add("on");reset.style.display="none"});
